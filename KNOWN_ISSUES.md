@@ -13,6 +13,7 @@
 | 1 | `@stello-ai/visualizer` | 0.1.1 | P0 | 已 patch | 节点点击事件不触发 |
 | 2 | `@stello-ai/visualizer` | 0.1.1 | P1 | 应用层修复 | 侧边栏白底白字不可见 |
 | 3 | `@stello-ai/core` | 0.1.1 | P2 | 应用层修复 | toVisualizerFormat 缺少 index 字段 |
+| 4 | `@stello-ai/visualizer` | 0.1.1 | P1 | 已 patch | ChatPanel/FilePanel 输入框被裁切 |
 
 ---
 
@@ -186,6 +187,73 @@ html, body, #root { background: #0a0a1a; }
 ```typescript
 raw.map((s, i) => ({ ...s, index: i }))
 ```
+
+---
+
+## Bug #4：ChatPanel / FilePanel 输入框被裁切，不可见
+
+- **包**：`@stello-ai/visualizer@0.1.1`
+- **源文件**：`packages/visualizer/src/components/ChatPanel.tsx`、`FilePanel.tsx`
+- **发现日期**：2026-03-18
+- **严重度**：P1（对话输入框完全不可见，无法发送消息）
+- **影响范围**：所有使用 `<StelloGraph>` 内置侧边栏的场景
+- **Patch 文件**：`patches/@stello-ai__visualizer@0.1.1.patch`（与 Bug #1 合并在同一个 patch 中）
+
+### 现象
+
+点击节点后侧边栏弹出，可以看到对话气泡，但页面底部的消息输入框被截断，用户无法输入和发送消息。
+
+### 根因分析
+
+侧边栏内部的 DOM 结构为 flex 列布局：
+
+```
+Sidebar (flex column, height: 100vh)
+  ├── Header（固定高度）
+  ├── TabSwitcher（固定高度 ~40px）
+  └── ChatPanel / FilePanel（height: "100%"）  ← 问题所在
+        ├── 消息列表（flex: 1, overflow: auto）
+        └── 输入框区域（固定高度 ~60px）
+```
+
+**关键问题**：`ChatPanel` 和 `FilePanel` 的根 `<div>` 使用了 `height: "100%"`。
+
+在 flex 列布局中，`height: 100%` 参考的是父容器的完整高度（100vh），而不是"减去 Header 和 TabSwitcher 后的剩余空间"。这导致 ChatPanel 的实际高度 = 100vh，加上前面的 Header 和 TabSwitcher，总高度超出父容器。由于父容器有 `overflow: hidden`，底部的输入框被裁切不可见。
+
+### 修复方案
+
+将 `ChatPanel` 和 `FilePanel` 根 div 的样式从：
+
+```typescript
+{ display: "flex", flexDirection: "column", height: "100%" }
+```
+
+改为：
+
+```typescript
+{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }
+```
+
+- `flex: 1` — 让面板占据父 flex 容器的**剩余空间**（减去 Header 和 TabSwitcher 后）
+- `minHeight: 0` — 覆盖 flex 子元素默认的 `min-height: auto`，允许内容缩小并滚动
+
+### 临时处理方式
+
+与 Bug #1 合并在同一个 pnpm patch 中，修改了 `dist/index.js` 和 `dist/index.cjs` 共 4 处。
+
+**index.js 改动**：
+- 第 490 行（ChatPanel）：`height: "100%"` → `flex: 1, minHeight: 0`
+- 第 630 行（FilePanel）：`height: "100%"` → `flex: 1, minHeight: 0`
+
+**index.cjs 改动**：
+- 第 524 行（ChatPanel）：同上
+- 第 664 行（FilePanel）：同上
+
+### 建议的主仓库修复
+
+在 `packages/visualizer/src/components/ChatPanel.tsx` 和 `FilePanel.tsx` 中：
+1. 将根 div 的 `height: "100%"` 改为 `flex: 1; minHeight: 0`
+2. 验证侧边栏在不同窗口尺寸下输入框始终可见
 
 ---
 

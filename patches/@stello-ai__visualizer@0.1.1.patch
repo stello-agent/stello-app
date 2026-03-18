@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index aebc41de40183bfc927e53608f79fa913b7d1e27..e110ddb24b8116b77c4f7046d4090f25112661b1 100644
+index aebc41de40183bfc927e53608f79fa913b7d1e27..56a7b1bc0a8c3755bbcd10d79caf565741985c69 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -350,6 +350,9 @@ var InteractionHandler = class {
@@ -39,8 +39,26 @@ index aebc41de40183bfc927e53608f79fa913b7d1e27..e110ddb24b8116b77c4f7046d4090f25
        this.callbacks.onTransformChange?.(this.getTransform());
        return;
      }
+@@ -509,7 +521,7 @@ var ChatPanel = ({
+     onSendMessage(sessionId, text);
+     setInputValue("");
+   };
+-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", flexDirection: "column", height: "100%" }, children: [
++  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }, children: [
+     /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+       "div",
+       {
+@@ -649,7 +661,7 @@ var FilePanel = ({
+     { key: "index", title: "index.md" }
+   ];
+   const visibleSections = sections.filter((s) => files[s.key] !== void 0);
+-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { style: { display: "flex", flexDirection: "column", height: "100%" }, children: [
++  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { style: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }, children: [
+     /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+       "div",
+       {
 diff --git a/dist/index.js b/dist/index.js
-index 38401d9886d31f7331ed9286370512c4c83462f9..44d190b76bf62595f1718db7d419338be81a6b1e 100644
+index 38401d9886d31f7331ed9286370512c4c83462f9..361269ac847404ad58667d22ee087c4c9bccca3d 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -316,6 +316,9 @@ var InteractionHandler = class {
@@ -80,3 +98,21 @@ index 38401d9886d31f7331ed9286370512c4c83462f9..44d190b76bf62595f1718db7d419338b
        this.callbacks.onTransformChange?.(this.getTransform());
        return;
      }
+@@ -475,7 +487,7 @@ var ChatPanel = ({
+     onSendMessage(sessionId, text);
+     setInputValue("");
+   };
+-  return /* @__PURE__ */ jsxs2("div", { style: { display: "flex", flexDirection: "column", height: "100%" }, children: [
++  return /* @__PURE__ */ jsxs2("div", { style: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }, children: [
+     /* @__PURE__ */ jsxs2(
+       "div",
+       {
+@@ -615,7 +627,7 @@ var FilePanel = ({
+     { key: "index", title: "index.md" }
+   ];
+   const visibleSections = sections.filter((s) => files[s.key] !== void 0);
+-  return /* @__PURE__ */ jsxs3("div", { style: { display: "flex", flexDirection: "column", height: "100%" }, children: [
++  return /* @__PURE__ */ jsxs3("div", { style: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }, children: [
+     /* @__PURE__ */ jsxs3(
+       "div",
+       {
