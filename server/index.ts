@@ -41,7 +41,7 @@ app.get('/api/sessions/:id/files', async (req, res) => {
   }
 });
 
-/** POST /api/sessions/:id/chat — 发消息，返回 AI 回复 */
+/** POST /api/sessions/:id/chat — 发消息，返回 AI 回复（非流式 fallback） */
 app.post('/api/sessions/:id/chat', async (req, res) => {
   try {
     const { text } = req.body as { text: string };
@@ -51,6 +51,49 @@ app.post('/api/sessions/:id/chat', async (req, res) => {
     }
     const result = await stello.chat(req.params.id, text);
     res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+/** POST /api/sessions/:id/chat/stream — 流式发消息（SSE） */
+app.post('/api/sessions/:id/chat/stream', async (req, res) => {
+  const { text } = req.body as { text: string };
+  if (!text) {
+    res.status(400).json({ error: 'text is required' });
+    return;
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders();
+
+  try {
+    const result = await stello.chatStream(
+      req.params.id,
+      text,
+      (token) => {
+        res.write(`data: ${JSON.stringify({ type: 'token', content: token })}\n\n`);
+      },
+      (toolInfo) => {
+        res.write(`data: ${JSON.stringify({ type: 'tool_call', label: toolInfo.label, id: toolInfo.id })}\n\n`);
+      },
+    );
+
+    res.write(`data: ${JSON.stringify({ type: 'done', reply: result.reply, newSessions: result.newSessions })}\n\n`);
+    res.end();
+  } catch (err) {
+    res.write(`data: ${JSON.stringify({ type: 'error', message: (err as Error).message })}\n\n`);
+    res.end();
+  }
+});
+
+/** GET /api/core — 返回旅行者画像 */
+app.get('/api/core', async (_req, res) => {
+  try {
+    const profile = await stello.getCoreProfile();
+    res.json(profile);
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }

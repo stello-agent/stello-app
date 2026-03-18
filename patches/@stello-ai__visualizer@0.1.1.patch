@@ -1,8 +1,227 @@
-diff --git a/dist/index.cjs b/dist/index.cjs
-index aebc41de40183bfc927e53608f79fa913b7d1e27..6cdcafac1345a6c242561897a2b801d5e649dcbf 100644
---- a/dist/index.cjs
-+++ b/dist/index.cjs
-@@ -350,6 +350,9 @@ var InteractionHandler = class {
+--- a/dist/index.js	1985-10-26 16:15:00
++++ b/dist/index.js	2026-03-19 00:23:58
+@@ -1,33 +1,30 @@
+ // src/styles/theme.ts
+ var theme = {
+-  // 面板
+-  panelBg: "rgba(255, 255, 255, 0.08)",
+-  panelBorder: "rgba(255, 255, 255, 0.15)",
+-  panelShadow: "0 8px 32px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.2)",
++  // Apple Light Glass
++  panelBg: "rgba(255, 255, 255, 0.82)",
++  panelBorder: "rgba(0, 0, 0, 0.06)",
++  panelShadow: "0 4px 24px rgba(0, 0, 0, 0.06), 0 1px 4px rgba(0, 0, 0, 0.03)",
+   panelRadius: 16,
+-  panelBlur: "blur(20px) saturate(180%)",
+-  // 输入框/按钮
+-  inputBg: "rgba(255, 255, 255, 0.06)",
+-  inputBorder: "rgba(255, 255, 255, 0.12)",
+-  buttonBg: "rgba(126, 200, 227, 0.3)",
+-  buttonHoverBg: "rgba(126, 200, 227, 0.5)",
+-  // Tab
+-  tabActiveBg: "rgba(255, 255, 255, 0.12)",
++  panelBlur: "blur(40px) saturate(180%)",
++  inputBg: "rgba(0, 0, 0, 0.04)",
++  inputBorder: "rgba(0, 0, 0, 0.08)",
++  buttonBg: "rgba(0, 122, 255, 0.12)",
++  buttonHoverBg: "rgba(0, 122, 255, 0.20)",
++  tabActiveBg: "rgba(0, 0, 0, 0.06)",
+   tabInactiveBg: "transparent",
+   tabRadius: 8,
+-  // 文字
+-  textPrimary: "rgba(255, 255, 255, 0.85)",
+-  textSecondary: "rgba(255, 255, 255, 0.5)",
+-  textMuted: "rgba(255, 255, 255, 0.3)",
+-  // 星空图
+-  canvasBg: "linear-gradient(135deg, #0a0a1a 0%, #1a1a2e 100%)",
++  textPrimary: "rgba(0, 0, 0, 0.85)",
++  textSecondary: "rgba(0, 0, 0, 0.50)",
++  textMuted: "rgba(0, 0, 0, 0.30)",
++  canvasBg: "linear-gradient(180deg, #F5F5F7 0%, #E8E8ED 100%)",
+   nodeGlow: (color) => `0 0 12px ${color}40, 0 0 4px ${color}80`,
+-  // 节点颜色
+   colors: {
+-    blue: "#7EC8E3",
+-    purple: "#A78BFA",
+-    mint: "#34D399",
+-    archived: "#6B7280"
++    blue: "#007AFF",
++    teal: "#5AC8FA",
++    purple: "#AF52DE",
++    green: "#34C759",
++    orange: "#FF9500",
++    pink: "#FF2D55"
+   }
+ };
+ 
+@@ -107,7 +104,8 @@
+       const sessionMsAgo = msAgo(session.lastActiveAt);
+       const size = lerp(session.turnCount, 0, maxTurnCount, c.minNodeSize, c.maxNodeSize);
+       const brightness = clamp(1 - lerp(sessionMsAgo, 0, maxMsAgo, 0, 0.7), 0.3, 1);
+-      const color = c.colorFn ? c.colorFn(session) : c.defaultColor;
++      const _depthColors = [theme.colors.blue, theme.colors.teal, theme.colors.purple, theme.colors.green, theme.colors.orange, theme.colors.pink];
++      const color = c.colorFn ? c.colorFn(session) : _depthColors[depth % _depthColors.length];
+       const opacity = session.status === "archived" ? c.archivedOpacity : 1;
+       results.push({
+         id: session.id,
+@@ -128,17 +126,17 @@
+ 
+ // src/renderer/canvas-renderer.ts
+ var DEFAULTS2 = {
+-  parentLineColor: "rgba(255,255,255,0.2)",
+-  refLineColor: "rgba(255,255,255,0.1)",
+-  lineWidth: 1,
+-  refLineDash: [4, 4],
++  parentLineColor: "rgba(0, 0, 0, 0.10)",
++  refLineColor: "rgba(0, 0, 0, 0.05)",
++  lineWidth: 1.5,
++  refLineDash: [6, 6],
+   showLabels: true,
+-  labelFont: "12px sans-serif",
+-  labelColor: "rgba(255,255,255,0.7)",
+-  backgroundColor: "#0a0a1a",
+-  backgroundGradient: ["#0a0a1a", "#1a1a2e"],
++  labelFont: "11px -apple-system, 'SF Pro Text', sans-serif",
++  labelColor: "rgba(0, 0, 0, 0.55)",
++  backgroundColor: "#F5F5F7",
++  backgroundGradient: ["#F5F5F7", "#EEEEF2"],
+   nodeGlowBlur: 8,
+-  highlightGlowBlur: 20
++  highlightGlowBlur: 18
+ };
+ function renderFrame(ctx, nodes, transform, config, highlightedNodeId) {
+   const c = { ...DEFAULTS2, ...config };
+@@ -147,7 +145,7 @@
+   ctx.save();
+   ctx.setTransform(1, 0, 0, 1, 0, 0);
+   if (c.backgroundGradient) {
+-    const grad = ctx.createLinearGradient(0, 0, width, height);
++    const grad = ctx.createLinearGradient(0, 0, 0, height);
+     grad.addColorStop(0, c.backgroundGradient[0]);
+     grad.addColorStop(1, c.backgroundGradient[1]);
+     ctx.fillStyle = grad;
+@@ -159,21 +157,32 @@
+   ctx.save();
+   ctx.translate(transform.offsetX * dpr, transform.offsetY * dpr);
+   ctx.scale(transform.scale * dpr, transform.scale * dpr);
+-  const nodeMap = /* @__PURE__ */ new Map();
++  const nodeMap = new Map();
+   for (const node of nodes) {
+     nodeMap.set(node.id, node);
+   }
++  // Connection lines with rounded caps
++  ctx.lineCap = "round";
+   ctx.lineWidth = c.lineWidth;
+   ctx.setLineDash([]);
+   for (const node of nodes) {
+     if (!node.parentId) continue;
+     const parent = nodeMap.get(node.parentId);
+     if (!parent) continue;
+-    ctx.globalAlpha = Math.min(node.opacity, parent.opacity);
+-    ctx.strokeStyle = c.parentLineColor;
++    ctx.globalAlpha = Math.min(node.opacity, parent.opacity) * 0.6;
++    const lineGrad = ctx.createLinearGradient(parent.x, parent.y, node.x, node.y);
++    lineGrad.addColorStop(0, parent.color + "30");
++    lineGrad.addColorStop(1, node.color + "30");
++    ctx.strokeStyle = lineGrad;
++    const dx = node.x - parent.x;
++    const dy = node.y - parent.y;
++    const dist = Math.sqrt(dx * dx + dy * dy);
++    if (dist < 1) { continue; }
++    const ux = dx / dist;
++    const uy = dy / dist;
+     ctx.beginPath();
+-    ctx.moveTo(parent.x, parent.y);
+-    ctx.lineTo(node.x, node.y);
++    ctx.moveTo(parent.x + ux * parent.size, parent.y + uy * parent.size);
++    ctx.lineTo(node.x - ux * node.size, node.y - uy * node.size);
+     ctx.stroke();
+   }
+   ctx.setLineDash(c.refLineDash);
+@@ -181,36 +190,71 @@
+     for (const refId of node.refs) {
+       const ref = nodeMap.get(refId);
+       if (!ref) continue;
+-      ctx.globalAlpha = Math.min(node.opacity, ref.opacity);
++      ctx.globalAlpha = Math.min(node.opacity, ref.opacity) * 0.4;
+       ctx.strokeStyle = c.refLineColor;
++      const rdx = ref.x - node.x;
++      const rdy = ref.y - node.y;
++      const rdist = Math.sqrt(rdx * rdx + rdy * rdy);
++      if (rdist < 1) { continue; }
++      const rux = rdx / rdist;
++      const ruy = rdy / rdist;
+       ctx.beginPath();
+-      ctx.moveTo(node.x, node.y);
+-      ctx.lineTo(ref.x, ref.y);
++      ctx.moveTo(node.x + rux * node.size, node.y + ruy * node.size);
++      ctx.lineTo(ref.x - rux * ref.size, ref.y - ruy * ref.size);
+       ctx.stroke();
+     }
+   }
+   ctx.setLineDash([]);
++  ctx.lineCap = "butt";
++  // Liquid Glass Nodes
++  const _t = Date.now() / 1000;
+   for (const node of nodes) {
+     ctx.globalAlpha = node.opacity;
+-    const fillColor = node.color.startsWith("#") ? applyBrightness(node.color, node.brightness) : node.color;
+     const isHighlighted = highlightedNodeId === node.id;
+-    ctx.shadowColor = node.color + "80";
+-    ctx.shadowBlur = isHighlighted ? c.highlightGlowBlur : c.nodeGlowBlur;
+-    ctx.fillStyle = fillColor;
++    const breath = 1 + Math.sin(_t * 1.5 + node.x * 0.012 + node.y * 0.008) * 0.06;
++    const sz = node.size * breath;
++    // Drop shadow
++    ctx.shadowColor = node.color + "22";
++    ctx.shadowBlur = isHighlighted ? 24 : 14;
++    ctx.shadowOffsetX = 0;
++    ctx.shadowOffsetY = 3;
++    // Glass body — flat tint, no center hotspot
++    ctx.fillStyle = node.color + "25";
+     ctx.beginPath();
+-    ctx.arc(node.x, node.y, node.size, 0, Math.PI * 2);
++    ctx.arc(node.x, node.y, sz, 0, Math.PI * 2);
+     ctx.fill();
+     ctx.shadowColor = "transparent";
+     ctx.shadowBlur = 0;
++    ctx.shadowOffsetY = 0;
++    // White edge
++    ctx.strokeStyle = "rgba(255,255,255,0.6)";
++    ctx.lineWidth = 1;
++    ctx.beginPath();
++    ctx.arc(node.x, node.y, sz, 0, Math.PI * 2);
++    ctx.stroke();
++    // Bottom color accent
++    const ag = ctx.createRadialGradient(node.x, node.y + sz * 0.25, 0, node.x, node.y + sz * 0.25, sz * 0.7);
++    ag.addColorStop(0, node.color + "30");
++    ag.addColorStop(1, node.color + "00");
++    ctx.fillStyle = ag;
++    ctx.beginPath();
++    ctx.arc(node.x, node.y, sz, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.lineWidth = c.lineWidth;
+   }
++  // Labels
+   if (c.showLabels) {
+     ctx.font = c.labelFont;
+     ctx.textAlign = "center";
+-    ctx.fillStyle = c.labelColor;
++    ctx.textBaseline = "top";
+     for (const node of nodes) {
+-      ctx.globalAlpha = node.opacity;
+-      ctx.fillText(node.label, node.x, node.y + node.size + 14);
++      ctx.globalAlpha = node.opacity * 0.85;
++      const breath2 = 1 + Math.sin(_t * 1.5 + node.x * 0.012 + node.y * 0.008) * 0.06;
++      const labelY = node.y + node.size * breath2 + 10;
++      ctx.fillStyle = c.labelColor;
++      ctx.fillText(node.label, node.x, labelY);
+     }
++    ctx.textBaseline = "alphabetic";
+   }
+   ctx.restore();
+ }
+@@ -316,6 +360,9 @@
      const hit = this.hitTest(sx, sy);
      if (hit) {
        this.draggedNode = hit;
@@ -12,26 +231,27 @@ index aebc41de40183bfc927e53608f79fa913b7d1e27..6cdcafac1345a6c242561897a2b801d5
        const canvasPos = screenToCanvas(sx, sy, this.transform);
        this.nodeOffsetX = canvasPos.x - hit.x;
        this.nodeOffsetY = canvasPos.y - hit.y;
-@@ -367,6 +370,11 @@ var InteractionHandler = class {
+@@ -333,6 +380,11 @@
    onMouseMove(e) {
      if (this.draggedNode) {
        const { sx: sx2, sy: sy2 } = this.getCanvasPoint(e);
-+      const dx2 = e.clientX - (this._lastClientX ?? e.clientX);
-+      const dy2 = e.clientY - (this._lastClientY ?? e.clientY);
-+      this.dragTotalDist += Math.abs(dx2) + Math.abs(dy2);
++      const ddx = e.clientX - (this._lastClientX || e.clientX);
++      const ddy = e.clientY - (this._lastClientY || e.clientY);
++      this.dragTotalDist = (this.dragTotalDist || 0) + Math.abs(ddx) + Math.abs(ddy);
 +      this._lastClientX = e.clientX;
 +      this._lastClientY = e.clientY;
        const canvasPos = screenToCanvas(sx2, sy2, this.transform);
        this.draggedNode.x = canvasPos.x - this.nodeOffsetX;
        this.draggedNode.y = canvasPos.y - this.nodeOffsetY;
-@@ -400,9 +408,13 @@ var InteractionHandler = class {
+@@ -366,9 +418,14 @@
    onMouseUp(e) {
      if (this.draggedNode) {
        const node = this.draggedNode;
 -      this.callbacks.onNodeDragEnd?.(node.id, node.x, node.y);
++      const dist = this.dragTotalDist || 0;
        this.draggedNode = null;
        this.highlightedId = null;
-+      if (this.dragTotalDist < CLICK_THRESHOLD) {
++      if (dist < CLICK_THRESHOLD) {
 +        this.callbacks.onNodeClick?.(node.id);
 +      } else {
 +        this.callbacks.onNodeDragEnd?.(node.id, node.x, node.y);
@@ -39,75 +259,7 @@ index aebc41de40183bfc927e53608f79fa913b7d1e27..6cdcafac1345a6c242561897a2b801d5
        this.callbacks.onTransformChange?.(this.getTransform());
        return;
      }
-@@ -438,7 +450,7 @@ var import_react2 = require("react");
- // src/components/Tooltip.tsx
- var import_jsx_runtime = require("react/jsx-runtime");
- var Tooltip = ({ visible, x, y, label, memoryExcerpt }) => {
--  if (!visible) return null;
-+  if (!visible || !memoryExcerpt) return null;
-   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
-     "div",
-     {
-@@ -509,7 +521,7 @@ var ChatPanel = ({
-     onSendMessage(sessionId, text);
-     setInputValue("");
-   };
--  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", flexDirection: "column", height: "100%" }, children: [
-+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }, children: [
-     /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
-       "div",
-       {
-@@ -649,7 +661,7 @@ var FilePanel = ({
-     { key: "index", title: "index.md" }
-   ];
-   const visibleSections = sections.filter((s) => files[s.key] !== void 0);
--  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { style: { display: "flex", flexDirection: "column", height: "100%" }, children: [
-+  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { style: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }, children: [
-     /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
-       "div",
-       {
-diff --git a/dist/index.js b/dist/index.js
-index 38401d9886d31f7331ed9286370512c4c83462f9..5e8817dcad57abbf70a753d8ad6e2e540b1e3e36 100644
---- a/dist/index.js
-+++ b/dist/index.js
-@@ -316,6 +316,9 @@ var InteractionHandler = class {
-     const hit = this.hitTest(sx, sy);
-     if (hit) {
-       this.draggedNode = hit;
-+      this.dragTotalDist = 0;
-+      this._lastClientX = e.clientX;
-+      this._lastClientY = e.clientY;
-       const canvasPos = screenToCanvas(sx, sy, this.transform);
-       this.nodeOffsetX = canvasPos.x - hit.x;
-       this.nodeOffsetY = canvasPos.y - hit.y;
-@@ -333,6 +336,11 @@ var InteractionHandler = class {
-   onMouseMove(e) {
-     if (this.draggedNode) {
-       const { sx: sx2, sy: sy2 } = this.getCanvasPoint(e);
-+      const dx2 = e.clientX - (this._lastClientX ?? e.clientX);
-+      const dy2 = e.clientY - (this._lastClientY ?? e.clientY);
-+      this.dragTotalDist += Math.abs(dx2) + Math.abs(dy2);
-+      this._lastClientX = e.clientX;
-+      this._lastClientY = e.clientY;
-       const canvasPos = screenToCanvas(sx2, sy2, this.transform);
-       this.draggedNode.x = canvasPos.x - this.nodeOffsetX;
-       this.draggedNode.y = canvasPos.y - this.nodeOffsetY;
-@@ -366,9 +374,13 @@ var InteractionHandler = class {
-   onMouseUp(e) {
-     if (this.draggedNode) {
-       const node = this.draggedNode;
--      this.callbacks.onNodeDragEnd?.(node.id, node.x, node.y);
-       this.draggedNode = null;
-       this.highlightedId = null;
-+      if (this.dragTotalDist < CLICK_THRESHOLD) {
-+        this.callbacks.onNodeClick?.(node.id);
-+      } else {
-+        this.callbacks.onNodeDragEnd?.(node.id, node.x, node.y);
-+      }
-       this.callbacks.onTransformChange?.(this.getTransform());
-       return;
-     }
-@@ -404,7 +416,7 @@ import { useRef as useRef2, useEffect as useEffect2, useState as useState2, useC
+@@ -404,7 +461,7 @@
  // src/components/Tooltip.tsx
  import { jsx, jsxs } from "react/jsx-runtime";
  var Tooltip = ({ visible, x, y, label, memoryExcerpt }) => {
@@ -116,7 +268,17 @@ index 38401d9886d31f7331ed9286370512c4c83462f9..5e8817dcad57abbf70a753d8ad6e2e54
    return /* @__PURE__ */ jsxs(
      "div",
      {
-@@ -475,7 +487,7 @@ var ChatPanel = ({
+@@ -460,7 +517,8 @@
+   sessionLabel,
+   messages,
+   onSendMessage,
+-  onClose
++  onClose,
++  renderMessage
+ }) => {
+   const [inputValue, setInputValue] = useState("");
+   const listRef = useRef(null);
+@@ -475,7 +533,7 @@
      onSendMessage(sessionId, text);
      setInputValue("");
    };
@@ -125,7 +287,16 @@ index 38401d9886d31f7331ed9286370512c4c83462f9..5e8817dcad57abbf70a753d8ad6e2e54
      /* @__PURE__ */ jsxs2(
        "div",
        {
-@@ -615,7 +627,7 @@ var FilePanel = ({
+@@ -520,7 +578,7 @@
+           gap: 8
+         },
+         children: messages.map((msg, i) => /* @__PURE__ */ jsxs2("div", { style: msg.role === "user" ? userBubbleStyle : assistantBubbleStyle, children: [
+-          /* @__PURE__ */ jsx2("div", { style: { fontSize: 13, lineHeight: 1.5, whiteSpace: "pre-wrap" }, children: msg.content }),
++          /* @__PURE__ */ jsx2("div", { style: { fontSize: 13, lineHeight: 1.5, whiteSpace: renderMessage ? "normal" : "pre-wrap" }, children: renderMessage ? renderMessage(msg) : msg.content }),
+           /* @__PURE__ */ jsx2("div", { style: { fontSize: 11, color: theme.textMuted, marginTop: 4, textAlign: "right" }, children: msg.timestamp })
+         ] }, i))
+       }
+@@ -615,7 +673,7 @@
      { key: "index", title: "index.md" }
    ];
    const visibleSections = sections.filter((s) => files[s.key] !== void 0);
@@ -134,3 +305,529 @@ index 38401d9886d31f7331ed9286370512c4c83462f9..5e8817dcad57abbf70a753d8ad6e2e54
      /* @__PURE__ */ jsxs3(
        "div",
        {
+@@ -681,7 +739,8 @@
+       },
+       children: [
+         /* @__PURE__ */ jsx4("button", { style: tabStyle(activeTab === "chat"), onClick: () => onChange("chat"), children: "\u5BF9\u8BDD" }),
+-        /* @__PURE__ */ jsx4("button", { style: tabStyle(activeTab === "files"), onClick: () => onChange("files"), children: "\u6587\u4EF6" })
++        /* @__PURE__ */ jsx4("button", { style: tabStyle(activeTab === "files"), onClick: () => onChange("files"), children: "\u6587\u4EF6" }),
++        /* @__PURE__ */ jsx4("button", { style: tabStyle(activeTab === "profile"), onClick: () => onChange("profile"), children: "\u753B\u50CF" })
+       ]
+     }
+   );
+@@ -697,7 +756,9 @@
+   sidebarWidth = DEFAULT_SIDEBAR_WIDTH,
+   layoutConfig,
+   renderConfig,
+-  className
++  className,
++  renderMessage,
++  renderProfileTab
+ }) => {
+   const containerRef = useRef2(null);
+   const canvasRef = useRef2(null);
+@@ -722,13 +783,38 @@
+       renderFrame(ctx, layoutRef.current, transformRef.current, renderConfig, highlightedId);
+     });
+   }, [renderConfig]);
++  // Continuous animation loop for breathing effect
+   useEffect2(() => {
++    let animId = 0;
++    let running = true;
++    const animate = () => {
++      if (!running) return;
++      const canvas = canvasRef.current;
++      if (canvas) {
++        const ctx = canvas.getContext("2d");
++        if (ctx) {
++          const highlightedId = handlerRef.current?.getHighlightedNodeId() ?? null;
++          renderFrame(ctx, layoutRef.current, transformRef.current, renderConfig, highlightedId);
++        }
++      }
++      animId = requestAnimationFrame(animate);
++    };
++    animId = requestAnimationFrame(animate);
++    return () => {
++      running = false;
++      cancelAnimationFrame(animId);
++    };
++  }, [renderConfig]);
++  useEffect2(() => {
+     const canvas = canvasRef.current;
+     if (!canvas) return;
+     const handler = new InteractionHandler(canvas, {
+       onNodeClick: (id) => {
+-        const node = layoutRef.current.find((n) => n.id === id);
+-        setSelectedSession({ id, label: node?.label ?? id });
++        setSelectedSession((prev) => {
++          if (prev?.id === id) return prev;
++          const node = layoutRef.current.find((n) => n.id === id);
++          return { id, label: node?.label ?? id };
++        });
+         onSessionClick?.(id);
+       },
+       onNodeHover: (id, sx, sy) => {
+@@ -811,16 +897,22 @@
+           "div",
+           {
+             style: {
++              position: "absolute",
++              right: 0,
++              top: 0,
++              bottom: 0,
+               width: sidebarWidth,
+-              flexShrink: 0,
+               background: theme.panelBg,
+               borderLeft: `1px solid ${theme.panelBorder}`,
+               backdropFilter: theme.panelBlur,
+               WebkitBackdropFilter: theme.panelBlur,
+               boxShadow: theme.panelShadow,
++              borderRadius: `${theme.panelRadius}px 0 0 ${theme.panelRadius}px`,
+               display: "flex",
+               flexDirection: "column",
+-              overflow: "hidden"
++              overflow: "hidden",
++              zIndex: 10,
++              animation: "slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1)"
+             },
+             children: [
+               /* @__PURE__ */ jsx4(TabSwitcher, { activeTab, onChange: setActiveTab }),
+@@ -832,9 +924,10 @@
+                   messages: currentMessages,
+                   onSendMessage: onSendMessage ?? (() => {
+                   }),
+-                  onClose: handleCloseSidebar
++                  onClose: handleCloseSidebar,
++                  renderMessage
+                 }
+-              ) : /* @__PURE__ */ jsx4(
++              ) : activeTab === "files" ? /* @__PURE__ */ jsx4(
+                 FilePanel,
+                 {
+                   sessionId: selectedSession.id,
+@@ -842,7 +935,7 @@
+                   files: currentFiles,
+                   onClose: handleCloseSidebar
+                 }
+-              )
++              ) : renderProfileTab ? renderProfileTab(selectedSession.id) : null
+             ]
+           }
+         )
+--- a/dist/index.cjs	1985-10-26 16:15:00
++++ b/dist/index.cjs	2026-03-19 00:23:58
+@@ -34,34 +34,31 @@
+ 
+ // src/styles/theme.ts
+ var theme = {
+-  // 面板
+-  panelBg: "rgba(255, 255, 255, 0.08)",
+-  panelBorder: "rgba(255, 255, 255, 0.15)",
+-  panelShadow: "0 8px 32px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.2)",
++  // Apple Light Glass
++  panelBg: "rgba(255, 255, 255, 0.82)",
++  panelBorder: "rgba(0, 0, 0, 0.06)",
++  panelShadow: "0 4px 24px rgba(0, 0, 0, 0.06), 0 1px 4px rgba(0, 0, 0, 0.03)",
+   panelRadius: 16,
+-  panelBlur: "blur(20px) saturate(180%)",
+-  // 输入框/按钮
+-  inputBg: "rgba(255, 255, 255, 0.06)",
+-  inputBorder: "rgba(255, 255, 255, 0.12)",
+-  buttonBg: "rgba(126, 200, 227, 0.3)",
+-  buttonHoverBg: "rgba(126, 200, 227, 0.5)",
+-  // Tab
+-  tabActiveBg: "rgba(255, 255, 255, 0.12)",
++  panelBlur: "blur(40px) saturate(180%)",
++  inputBg: "rgba(0, 0, 0, 0.04)",
++  inputBorder: "rgba(0, 0, 0, 0.08)",
++  buttonBg: "rgba(0, 122, 255, 0.12)",
++  buttonHoverBg: "rgba(0, 122, 255, 0.20)",
++  tabActiveBg: "rgba(0, 0, 0, 0.06)",
+   tabInactiveBg: "transparent",
+   tabRadius: 8,
+-  // 文字
+-  textPrimary: "rgba(255, 255, 255, 0.85)",
+-  textSecondary: "rgba(255, 255, 255, 0.5)",
+-  textMuted: "rgba(255, 255, 255, 0.3)",
+-  // 星空图
+-  canvasBg: "linear-gradient(135deg, #0a0a1a 0%, #1a1a2e 100%)",
++  textPrimary: "rgba(0, 0, 0, 0.85)",
++  textSecondary: "rgba(0, 0, 0, 0.50)",
++  textMuted: "rgba(0, 0, 0, 0.30)",
++  canvasBg: "linear-gradient(180deg, #F5F5F7 0%, #E8E8ED 100%)",
+   nodeGlow: (color) => `0 0 12px ${color}40, 0 0 4px ${color}80`,
+-  // 节点颜色
+   colors: {
+-    blue: "#7EC8E3",
+-    purple: "#A78BFA",
+-    mint: "#34D399",
+-    archived: "#6B7280"
++    blue: "#007AFF",
++    teal: "#5AC8FA",
++    purple: "#AF52DE",
++    green: "#34C759",
++    orange: "#FF9500",
++    pink: "#FF2D55"
+   }
+ };
+ 
+@@ -141,7 +138,8 @@
+       const sessionMsAgo = msAgo(session.lastActiveAt);
+       const size = lerp(session.turnCount, 0, maxTurnCount, c.minNodeSize, c.maxNodeSize);
+       const brightness = clamp(1 - lerp(sessionMsAgo, 0, maxMsAgo, 0, 0.7), 0.3, 1);
+-      const color = c.colorFn ? c.colorFn(session) : c.defaultColor;
++      const _depthColors = [theme.colors.blue, theme.colors.teal, theme.colors.purple, theme.colors.green, theme.colors.orange, theme.colors.pink];
++      const color = c.colorFn ? c.colorFn(session) : _depthColors[depth % _depthColors.length];
+       const opacity = session.status === "archived" ? c.archivedOpacity : 1;
+       results.push({
+         id: session.id,
+@@ -162,17 +160,17 @@
+ 
+ // src/renderer/canvas-renderer.ts
+ var DEFAULTS2 = {
+-  parentLineColor: "rgba(255,255,255,0.2)",
+-  refLineColor: "rgba(255,255,255,0.1)",
+-  lineWidth: 1,
+-  refLineDash: [4, 4],
++  parentLineColor: "rgba(0, 0, 0, 0.10)",
++  refLineColor: "rgba(0, 0, 0, 0.05)",
++  lineWidth: 1.5,
++  refLineDash: [6, 6],
+   showLabels: true,
+-  labelFont: "12px sans-serif",
+-  labelColor: "rgba(255,255,255,0.7)",
+-  backgroundColor: "#0a0a1a",
+-  backgroundGradient: ["#0a0a1a", "#1a1a2e"],
++  labelFont: "11px -apple-system, 'SF Pro Text', sans-serif",
++  labelColor: "rgba(0, 0, 0, 0.55)",
++  backgroundColor: "#F5F5F7",
++  backgroundGradient: ["#F5F5F7", "#EEEEF2"],
+   nodeGlowBlur: 8,
+-  highlightGlowBlur: 20
++  highlightGlowBlur: 18
+ };
+ function renderFrame(ctx, nodes, transform, config, highlightedNodeId) {
+   const c = { ...DEFAULTS2, ...config };
+@@ -181,7 +179,7 @@
+   ctx.save();
+   ctx.setTransform(1, 0, 0, 1, 0, 0);
+   if (c.backgroundGradient) {
+-    const grad = ctx.createLinearGradient(0, 0, width, height);
++    const grad = ctx.createLinearGradient(0, 0, 0, height);
+     grad.addColorStop(0, c.backgroundGradient[0]);
+     grad.addColorStop(1, c.backgroundGradient[1]);
+     ctx.fillStyle = grad;
+@@ -193,21 +191,32 @@
+   ctx.save();
+   ctx.translate(transform.offsetX * dpr, transform.offsetY * dpr);
+   ctx.scale(transform.scale * dpr, transform.scale * dpr);
+-  const nodeMap = /* @__PURE__ */ new Map();
++  const nodeMap = new Map();
+   for (const node of nodes) {
+     nodeMap.set(node.id, node);
+   }
++  // Connection lines with rounded caps
++  ctx.lineCap = "round";
+   ctx.lineWidth = c.lineWidth;
+   ctx.setLineDash([]);
+   for (const node of nodes) {
+     if (!node.parentId) continue;
+     const parent = nodeMap.get(node.parentId);
+     if (!parent) continue;
+-    ctx.globalAlpha = Math.min(node.opacity, parent.opacity);
+-    ctx.strokeStyle = c.parentLineColor;
++    ctx.globalAlpha = Math.min(node.opacity, parent.opacity) * 0.6;
++    const lineGrad = ctx.createLinearGradient(parent.x, parent.y, node.x, node.y);
++    lineGrad.addColorStop(0, parent.color + "30");
++    lineGrad.addColorStop(1, node.color + "30");
++    ctx.strokeStyle = lineGrad;
++    const dx = node.x - parent.x;
++    const dy = node.y - parent.y;
++    const dist = Math.sqrt(dx * dx + dy * dy);
++    if (dist < 1) { continue; }
++    const ux = dx / dist;
++    const uy = dy / dist;
+     ctx.beginPath();
+-    ctx.moveTo(parent.x, parent.y);
+-    ctx.lineTo(node.x, node.y);
++    ctx.moveTo(parent.x + ux * parent.size, parent.y + uy * parent.size);
++    ctx.lineTo(node.x - ux * node.size, node.y - uy * node.size);
+     ctx.stroke();
+   }
+   ctx.setLineDash(c.refLineDash);
+@@ -215,36 +224,71 @@
+     for (const refId of node.refs) {
+       const ref = nodeMap.get(refId);
+       if (!ref) continue;
+-      ctx.globalAlpha = Math.min(node.opacity, ref.opacity);
++      ctx.globalAlpha = Math.min(node.opacity, ref.opacity) * 0.4;
+       ctx.strokeStyle = c.refLineColor;
++      const rdx = ref.x - node.x;
++      const rdy = ref.y - node.y;
++      const rdist = Math.sqrt(rdx * rdx + rdy * rdy);
++      if (rdist < 1) { continue; }
++      const rux = rdx / rdist;
++      const ruy = rdy / rdist;
+       ctx.beginPath();
+-      ctx.moveTo(node.x, node.y);
+-      ctx.lineTo(ref.x, ref.y);
++      ctx.moveTo(node.x + rux * node.size, node.y + ruy * node.size);
++      ctx.lineTo(ref.x - rux * ref.size, ref.y - ruy * ref.size);
+       ctx.stroke();
+     }
+   }
+   ctx.setLineDash([]);
++  ctx.lineCap = "butt";
++  // Liquid Glass Nodes
++  const _t = Date.now() / 1000;
+   for (const node of nodes) {
+     ctx.globalAlpha = node.opacity;
+-    const fillColor = node.color.startsWith("#") ? applyBrightness(node.color, node.brightness) : node.color;
+     const isHighlighted = highlightedNodeId === node.id;
+-    ctx.shadowColor = node.color + "80";
+-    ctx.shadowBlur = isHighlighted ? c.highlightGlowBlur : c.nodeGlowBlur;
+-    ctx.fillStyle = fillColor;
++    const breath = 1 + Math.sin(_t * 1.5 + node.x * 0.012 + node.y * 0.008) * 0.06;
++    const sz = node.size * breath;
++    // Drop shadow
++    ctx.shadowColor = node.color + "22";
++    ctx.shadowBlur = isHighlighted ? 24 : 14;
++    ctx.shadowOffsetX = 0;
++    ctx.shadowOffsetY = 3;
++    // Glass body — flat tint, no center hotspot
++    ctx.fillStyle = node.color + "25";
+     ctx.beginPath();
+-    ctx.arc(node.x, node.y, node.size, 0, Math.PI * 2);
++    ctx.arc(node.x, node.y, sz, 0, Math.PI * 2);
+     ctx.fill();
+     ctx.shadowColor = "transparent";
+     ctx.shadowBlur = 0;
++    ctx.shadowOffsetY = 0;
++    // White edge
++    ctx.strokeStyle = "rgba(255,255,255,0.6)";
++    ctx.lineWidth = 1;
++    ctx.beginPath();
++    ctx.arc(node.x, node.y, sz, 0, Math.PI * 2);
++    ctx.stroke();
++    // Bottom color accent
++    const ag = ctx.createRadialGradient(node.x, node.y + sz * 0.25, 0, node.x, node.y + sz * 0.25, sz * 0.7);
++    ag.addColorStop(0, node.color + "30");
++    ag.addColorStop(1, node.color + "00");
++    ctx.fillStyle = ag;
++    ctx.beginPath();
++    ctx.arc(node.x, node.y, sz, 0, Math.PI * 2);
++    ctx.fill();
++    ctx.lineWidth = c.lineWidth;
+   }
++  // Labels
+   if (c.showLabels) {
+     ctx.font = c.labelFont;
+     ctx.textAlign = "center";
+-    ctx.fillStyle = c.labelColor;
++    ctx.textBaseline = "top";
+     for (const node of nodes) {
+-      ctx.globalAlpha = node.opacity;
+-      ctx.fillText(node.label, node.x, node.y + node.size + 14);
++      ctx.globalAlpha = node.opacity * 0.85;
++      const breath2 = 1 + Math.sin(_t * 1.5 + node.x * 0.012 + node.y * 0.008) * 0.06;
++      const labelY = node.y + node.size * breath2 + 10;
++      ctx.fillStyle = c.labelColor;
++      ctx.fillText(node.label, node.x, labelY);
+     }
++    ctx.textBaseline = "alphabetic";
+   }
+   ctx.restore();
+ }
+@@ -350,6 +394,9 @@
+     const hit = this.hitTest(sx, sy);
+     if (hit) {
+       this.draggedNode = hit;
++      this.dragTotalDist = 0;
++      this._lastClientX = e.clientX;
++      this._lastClientY = e.clientY;
+       const canvasPos = screenToCanvas(sx, sy, this.transform);
+       this.nodeOffsetX = canvasPos.x - hit.x;
+       this.nodeOffsetY = canvasPos.y - hit.y;
+@@ -367,6 +414,11 @@
+   onMouseMove(e) {
+     if (this.draggedNode) {
+       const { sx: sx2, sy: sy2 } = this.getCanvasPoint(e);
++      const ddx = e.clientX - (this._lastClientX || e.clientX);
++      const ddy = e.clientY - (this._lastClientY || e.clientY);
++      this.dragTotalDist = (this.dragTotalDist || 0) + Math.abs(ddx) + Math.abs(ddy);
++      this._lastClientX = e.clientX;
++      this._lastClientY = e.clientY;
+       const canvasPos = screenToCanvas(sx2, sy2, this.transform);
+       this.draggedNode.x = canvasPos.x - this.nodeOffsetX;
+       this.draggedNode.y = canvasPos.y - this.nodeOffsetY;
+@@ -400,9 +452,14 @@
+   onMouseUp(e) {
+     if (this.draggedNode) {
+       const node = this.draggedNode;
+-      this.callbacks.onNodeDragEnd?.(node.id, node.x, node.y);
++      const dist = this.dragTotalDist || 0;
+       this.draggedNode = null;
+       this.highlightedId = null;
++      if (dist < CLICK_THRESHOLD) {
++        this.callbacks.onNodeClick?.(node.id);
++      } else {
++        this.callbacks.onNodeDragEnd?.(node.id, node.x, node.y);
++      }
+       this.callbacks.onTransformChange?.(this.getTransform());
+       return;
+     }
+@@ -438,7 +495,7 @@
+ // src/components/Tooltip.tsx
+ var import_jsx_runtime = require("react/jsx-runtime");
+ var Tooltip = ({ visible, x, y, label, memoryExcerpt }) => {
+-  if (!visible) return null;
++  if (!visible || !memoryExcerpt) return null;
+   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+     "div",
+     {
+@@ -494,7 +551,8 @@
+   sessionLabel,
+   messages,
+   onSendMessage,
+-  onClose
++  onClose,
++  renderMessage
+ }) => {
+   const [inputValue, setInputValue] = (0, import_react.useState)("");
+   const listRef = (0, import_react.useRef)(null);
+@@ -509,7 +567,7 @@
+     onSendMessage(sessionId, text);
+     setInputValue("");
+   };
+-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", flexDirection: "column", height: "100%" }, children: [
++  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }, children: [
+     /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+       "div",
+       {
+@@ -554,7 +612,7 @@
+           gap: 8
+         },
+         children: messages.map((msg, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: msg.role === "user" ? userBubbleStyle : assistantBubbleStyle, children: [
+-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { fontSize: 13, lineHeight: 1.5, whiteSpace: "pre-wrap" }, children: msg.content }),
++          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { fontSize: 13, lineHeight: 1.5, whiteSpace: renderMessage ? "normal" : "pre-wrap" }, children: renderMessage ? renderMessage(msg) : msg.content }),
+           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { fontSize: 11, color: theme.textMuted, marginTop: 4, textAlign: "right" }, children: msg.timestamp })
+         ] }, i))
+       }
+@@ -649,7 +707,7 @@
+     { key: "index", title: "index.md" }
+   ];
+   const visibleSections = sections.filter((s) => files[s.key] !== void 0);
+-  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { style: { display: "flex", flexDirection: "column", height: "100%" }, children: [
++  return /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)("div", { style: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }, children: [
+     /* @__PURE__ */ (0, import_jsx_runtime3.jsxs)(
+       "div",
+       {
+@@ -715,7 +773,8 @@
+       },
+       children: [
+         /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { style: tabStyle(activeTab === "chat"), onClick: () => onChange("chat"), children: "\u5BF9\u8BDD" }),
+-        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { style: tabStyle(activeTab === "files"), onClick: () => onChange("files"), children: "\u6587\u4EF6" })
++        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { style: tabStyle(activeTab === "files"), onClick: () => onChange("files"), children: "\u6587\u4EF6" }),
++        /* @__PURE__ */ (0, import_jsx_runtime4.jsx)("button", { style: tabStyle(activeTab === "profile"), onClick: () => onChange("profile"), children: "\u753B\u50CF" })
+       ]
+     }
+   );
+@@ -731,7 +790,9 @@
+   sidebarWidth = DEFAULT_SIDEBAR_WIDTH,
+   layoutConfig,
+   renderConfig,
+-  className
++  className,
++  renderMessage,
++  renderProfileTab
+ }) => {
+   const containerRef = (0, import_react2.useRef)(null);
+   const canvasRef = (0, import_react2.useRef)(null);
+@@ -756,13 +817,38 @@
+       renderFrame(ctx, layoutRef.current, transformRef.current, renderConfig, highlightedId);
+     });
+   }, [renderConfig]);
++  // Continuous animation loop for breathing effect
+   (0, import_react2.useEffect)(() => {
++    let animId = 0;
++    let running = true;
++    const animate = () => {
++      if (!running) return;
++      const canvas = canvasRef.current;
++      if (canvas) {
++        const ctx = canvas.getContext("2d");
++        if (ctx) {
++          const highlightedId = handlerRef.current?.getHighlightedNodeId() ?? null;
++          renderFrame(ctx, layoutRef.current, transformRef.current, renderConfig, highlightedId);
++        }
++      }
++      animId = requestAnimationFrame(animate);
++    };
++    animId = requestAnimationFrame(animate);
++    return () => {
++      running = false;
++      cancelAnimationFrame(animId);
++    };
++  }, [renderConfig]);
++  (0, import_react2.useEffect)(() => {
+     const canvas = canvasRef.current;
+     if (!canvas) return;
+     const handler = new InteractionHandler(canvas, {
+       onNodeClick: (id) => {
+-        const node = layoutRef.current.find((n) => n.id === id);
+-        setSelectedSession({ id, label: node?.label ?? id });
++        setSelectedSession((prev) => {
++          if (prev?.id === id) return prev;
++          const node = layoutRef.current.find((n) => n.id === id);
++          return { id, label: node?.label ?? id };
++        });
+         onSessionClick?.(id);
+       },
+       onNodeHover: (id, sx, sy) => {
+@@ -845,16 +931,22 @@
+           "div",
+           {
+             style: {
++              position: "absolute",
++              right: 0,
++              top: 0,
++              bottom: 0,
+               width: sidebarWidth,
+-              flexShrink: 0,
+               background: theme.panelBg,
+               borderLeft: `1px solid ${theme.panelBorder}`,
+               backdropFilter: theme.panelBlur,
+               WebkitBackdropFilter: theme.panelBlur,
+               boxShadow: theme.panelShadow,
++              borderRadius: `${theme.panelRadius}px 0 0 ${theme.panelRadius}px`,
+               display: "flex",
+               flexDirection: "column",
+-              overflow: "hidden"
++              overflow: "hidden",
++              zIndex: 10,
++              animation: "slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1)"
+             },
+             children: [
+               /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(TabSwitcher, { activeTab, onChange: setActiveTab }),
+@@ -866,9 +958,10 @@
+                   messages: currentMessages,
+                   onSendMessage: onSendMessage ?? (() => {
+                   }),
+-                  onClose: handleCloseSidebar
++                  onClose: handleCloseSidebar,
++                  renderMessage
+                 }
+-              ) : /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
++              ) : activeTab === "files" ? /* @__PURE__ */ (0, import_jsx_runtime4.jsx)(
+                 FilePanel,
+                 {
+                   sessionId: selectedSession.id,
+@@ -876,7 +969,7 @@
+                   files: currentFiles,
+                   onClose: handleCloseSidebar
+                 }
+-              )
++              ) : renderProfileTab ? renderProfileTab(selectedSession.id) : null
+             ]
+           }
+         )

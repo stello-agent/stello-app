@@ -51,3 +51,58 @@ export async function sendMessage(id: string, text: string): Promise<SendMessage
   if (!res.ok) throw new Error(`sendMessage failed: ${res.status}`);
   return res.json();
 }
+
+/** 流式发消息（SSE），逐 token 回调 */
+export async function sendMessageStream(
+  id: string,
+  text: string,
+  onToken: (token: string) => void,
+  onToolCall?: (info: { label: string; id: string }) => void,
+): Promise<SendMessageResult> {
+  const res = await fetch(`/api/sessions/${id}/chat/stream`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }),
+  });
+
+  if (!res.ok) throw new Error(`sendMessageStream failed: ${res.status}`);
+  if (!res.body) throw new Error('Response body is null');
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let result: SendMessageResult = { reply: '' };
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n\n');
+    buffer = lines.pop()!;
+
+    for (const line of lines) {
+      if (!line.startsWith('data: ')) continue;
+      const data = JSON.parse(line.slice(6));
+
+      if (data.type === 'token') {
+        onToken(data.content);
+      } else if (data.type === 'tool_call') {
+        onToolCall?.(data);
+      } else if (data.type === 'done') {
+        result = { reply: data.reply, newSessions: data.newSessions };
+      } else if (data.type === 'error') {
+        throw new Error(data.message);
+      }
+    }
+  }
+
+  return result;
+}
+
+/** 获取旅行者画像 */
+export async function fetchCoreProfile(): Promise<Record<string, unknown>> {
+  const res = await fetch('/api/core');
+  if (!res.ok) throw new Error(`fetchCoreProfile failed: ${res.status}`);
+  return res.json();
+}

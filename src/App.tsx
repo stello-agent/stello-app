@@ -1,7 +1,11 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { StelloGraph } from '@stello-ai/visualizer';
 import type { SessionData, ChatMessage, SessionFiles } from '@stello-ai/visualizer';
-import { fetchSessions, fetchMessages, fetchFiles, sendMessage } from './api';
+import { fetchSessions, fetchMessages, fetchFiles, sendMessageStream } from './api';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { ProfilePanel } from './ProfilePanel';
+import './markdown.css';
 
 export function App() {
   const [sessions, setSessions] = useState<SessionData[]>([]);
@@ -25,8 +29,13 @@ export function App() {
     loadSessions().then(() => setLoading(false));
   }, [loadSessions]);
 
-  /** 点击节点：加载对话记录和文件 */
+  /** 已加载过的 session（避免重复 fetch 导致气泡重排） */
+  const loadedSessions = useRef<Set<string>>(new Set());
+
+  /** 点击节点：仅首次加载对话记录和文件 */
   const handleSessionClick = useCallback(async (sessionId: string) => {
+    if (loadedSessions.current.has(sessionId)) return;
+    loadedSessions.current.add(sessionId);
     console.log('[App] onSessionClick:', sessionId);
     try {
       const [msgs, files] = await Promise.all([
@@ -37,7 +46,6 @@ export function App() {
       setMessagesMap((prev) => {
         const next = new Map(prev);
         const cached = next.get(sessionId) ?? [];
-        // 取前端缓存和后端数据中较长的（afterTurn 异步写入可能还没完成）
         next.set(sessionId, msgs.length >= cached.length ? msgs : cached);
         return next;
       });
@@ -47,40 +55,91 @@ export function App() {
     }
   }, []);
 
-  /** 发送消息 */
+  /** 用 ref 累积 token，通过 rAF 批量更新 state，避免高频 setState */
+  const pendingTokens = useRef<Map<string, string>>(new Map());
+  const rafHandle = useRef<number | null>(null);
+
+  const flushTokens = useCallback(() => {
+    rafHandle.current = null;
+    const pending = pendingTokens.current;
+    if (pending.size === 0) return;
+
+    setMessagesMap((prev) => {
+      const next = new Map(prev);
+      for (const [sid, accumulated] of pending) {
+        const msgs = [...(next.get(sid) ?? [])];
+        const last = msgs[msgs.length - 1];
+        if (last?.role === 'assistant') {
+          msgs[msgs.length - 1] = { ...last, content: accumulated };
+          next.set(sid, msgs);
+        }
+      }
+      return next;
+    });
+    // 不清空 pending —— 下次 token 到来会继续追加
+  }, []);
+
+  /** 发送消息（流式） */
   const handleSendMessage = useCallback(async (sessionId: string, text: string) => {
     console.log('[App] onSendMessage:', sessionId, text);
     try {
-      // 先乐观地加入用户消息
+      // 1. 乐观加入用户消息 + 空的 AI 消息占位
       const userMsg: ChatMessage = {
         role: 'user',
         content: text,
         timestamp: new Date().toISOString(),
       };
-      setMessagesMap((prev) => {
-        const next = new Map(prev);
-        const existing = next.get(sessionId) ?? [];
-        next.set(sessionId, [...existing, userMsg]);
-        return next;
-      });
-
-      // 调 API 获取回复
-      const result = await sendMessage(sessionId, text);
-
-      // 加入 AI 回复
-      const assistantMsg: ChatMessage = {
+      const placeholderMsg: ChatMessage = {
         role: 'assistant',
-        content: result.reply,
+        content: '',
         timestamp: new Date().toISOString(),
       };
       setMessagesMap((prev) => {
         const next = new Map(prev);
         const existing = next.get(sessionId) ?? [];
-        next.set(sessionId, [...existing, assistantMsg]);
+        next.set(sessionId, [...existing, userMsg, placeholderMsg]);
         return next;
       });
 
-      // 刷新 sessions（turnCount 可能变了、可能有新 Session）和文件（memory.md 更新了）
+      // 初始化 token 累积器
+      pendingTokens.current.set(sessionId, '');
+
+      // 2. 流式调用
+      const result = await sendMessageStream(
+        sessionId,
+        text,
+        (token) => {
+          // 累积 token
+          const current = pendingTokens.current.get(sessionId) ?? '';
+          pendingTokens.current.set(sessionId, current + token);
+          // 用 rAF 节流 state 更新
+          if (!rafHandle.current) {
+            rafHandle.current = requestAnimationFrame(flushTokens);
+          }
+        },
+        (toolInfo) => {
+          console.log('[App] tool_call:', toolInfo.label);
+        },
+      );
+
+      // 3. 流结束，最终刷新确保内容完整
+      pendingTokens.current.delete(sessionId);
+      if (rafHandle.current) {
+        cancelAnimationFrame(rafHandle.current);
+        rafHandle.current = null;
+      }
+      setMessagesMap((prev) => {
+        const next = new Map(prev);
+        const msgs = [...(next.get(sessionId) ?? [])];
+        const last = msgs[msgs.length - 1];
+        if (last?.role === 'assistant') {
+          msgs[msgs.length - 1] = { ...last, content: result.reply };
+          next.set(sessionId, msgs);
+        }
+        return next;
+      });
+
+      // 4. 刷新 sessions + files
       await Promise.all([
         loadSessions(),
         fetchFiles(sessionId).then((files) => {
@@ -88,7 +147,6 @@ export function App() {
         }),
       ]);
 
-      // 如果 AI 创建了新的子 Session，提前加载它们的文件内容
       if (result.newSessions?.length) {
         for (const ns of result.newSessions) {
           const files = await fetchFiles(ns.id);
@@ -98,7 +156,7 @@ export function App() {
     } catch (err) {
       console.error('[App] 发送消息失败:', err);
     }
-  }, [loadSessions]);
+  }, [loadSessions, flushTokens]);
 
   /** sessionFiles 回调 */
   const getSessionFiles = useCallback(
@@ -107,6 +165,18 @@ export function App() {
     },
     [filesMap],
   );
+
+  /** Markdown 渲染器 */
+  const renderMessage = useCallback((msg: ChatMessage) => (
+    <div className="stello-markdown">
+      <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+    </div>
+  ), []);
+
+  /** 画像面板渲染器 */
+  const renderProfileTab = useCallback((_sessionId: string) => (
+    <ProfilePanel />
+  ), []);
 
   /** memories Map（用 useMemo 避免每次渲染创建新引用） */
   const memories = useMemo(() => {
@@ -125,8 +195,8 @@ export function App() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: '#0a0a1a',
-        color: 'rgba(255,255,255,0.5)',
+        background: '#F5F5F7',
+        color: 'rgba(0,0,0,0.4)',
         fontSize: 16,
       }}>
         正在连接 Stello...
@@ -142,8 +212,8 @@ export function App() {
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        background: '#0a0a1a',
-        color: '#ef4444',
+        background: '#F5F5F7',
+        color: '#FF3B30',
         fontSize: 14,
       }}>
         连接失败: {error}
@@ -158,9 +228,11 @@ export function App() {
       onSendMessage={handleSendMessage}
       messages={messagesMap}
       memories={memories}
-      layoutConfig={{ minNodeSize: 10, maxNodeSize: 14 }}
+      layoutConfig={{ minNodeSize: 18, maxNodeSize: 30 }}
       renderConfig={{ showLabels: true }}
       sessionFiles={getSessionFiles}
+      renderMessage={renderMessage}
+      renderProfileTab={renderProfileTab}
     />
   );
 }

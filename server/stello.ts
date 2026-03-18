@@ -10,7 +10,7 @@ import {
 } from '@stello-ai/core';
 import type { CoreSchema, TurnRecord } from '@stello-ai/core';
 import type { VisualizerNode } from '@stello-ai/core';
-import { callLLM, chatCompletionWithTools } from './llm';
+import { callLLM, chatCompletionWithTools, chatCompletionStream } from './llm';
 import type { ChatCompletionMessageParam, ChatCompletionTool } from 'openai/resources/chat/completions';
 
 /** CoreSchema：AI 自动提炼的旅行者画像 */
@@ -148,18 +148,18 @@ export class StelloApp {
     return { memory, scope, index };
   }
 
-  /** 发消息 + 获取 AI 回复（支持 tool calling） + afterTurn 处理 */
-  async chat(sessionId: string, userText: string): Promise<ChatResult> {
-    // 1. bootstrap 获取上下文
-    const { context } = await this.lifecycle.bootstrap(sessionId);
+  /** 获取旅行者画像（core.json） */
+  async getCoreProfile(): Promise<Record<string, unknown>> {
+    return this.coreMemory.getAll();
+  }
 
-    // 2. 读取历史记录
+  /** 组装 messages（公共逻辑，chat 和 chatStream 共享） */
+  private async buildMessages(sessionId: string, userText: string): Promise<ChatCompletionMessageParam[]> {
+    const { context } = await this.lifecycle.bootstrap(sessionId);
     const records = await this.sessionMemory.readRecords(sessionId);
 
-    // 3. 组装 messages
     const messages: ChatCompletionMessageParam[] = [];
 
-    // System prompt + 上下文注入 + 工具使用指令
     let systemContent = SYSTEM_PROMPT;
     if (Object.keys(context.core).length > 0) {
       systemContent += `\n\n旅行者档案：${JSON.stringify(context.core)}`;
@@ -173,7 +173,6 @@ export class StelloApp {
     if (context.memories.length > 0) {
       systemContent += `\n\n继承的记忆：\n${context.memories.join('\n---\n')}`;
     }
-    // 工具使用指令
     systemContent += `\n\n## 工具使用
 你有一个工具 stello_create_session 可以创建子话题分支。
 当前 Session ID: ${sessionId}
@@ -189,34 +188,35 @@ parentId 会自动填充，你只需提供 label 和可选的 scope。
 
     messages.push({ role: 'system', content: systemContent });
 
-    // 历史对话
     for (const r of records) {
       if (r.role === 'user' || r.role === 'assistant') {
         messages.push({ role: r.role, content: r.content });
       }
     }
 
-    // 当前用户消息
     messages.push({ role: 'user', content: userText });
+    return messages;
+  }
 
-    // 4. 调用 LLM（带 tool calling 循环，最多 3 轮）
+  /** 处理 tool call 循环（公共逻辑） */
+  private async processToolCalls(
+    sessionId: string,
+    messages: ChatCompletionMessageParam[],
+    onToolCall?: (info: { label: string; id: string }) => void,
+  ): Promise<{ newSessions: Array<{ id: string; label: string; parentId: string }>; hasTextReply: boolean }> {
     const newSessions: Array<{ id: string; label: string; parentId: string }> = [];
-    let finalReply = '';
     const MAX_TOOL_ROUNDS = 3;
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
       const response = await chatCompletionWithTools(messages, TOOLS);
 
-      // 没有 tool_calls → 直接拿文本回复
       if (!response.tool_calls?.length) {
-        finalReply = response.content ?? '';
-        break;
+        // 无 tool call，不取文本（留给流式输出）
+        return { newSessions, hasTextReply: false };
       }
 
-      // 有 tool_calls → 处理每个 tool call
-      messages.push(response); // 把 assistant message（含 tool_calls）加入上下文
+      messages.push(response);
 
-      // 并行处理所有 tool calls（避免串行等待多次 LLM scope 生成）
       const toolResults = await Promise.all(response.tool_calls.map(async (tc) => {
         try {
           const args = JSON.parse(tc.function.arguments);
@@ -225,11 +225,8 @@ parentId 会自动填充，你只需提供 label 和可选的 scope。
             label: args.label,
             scope: args.scope,
           });
-          newSessions.push({
-            id: child.id,
-            label: child.label,
-            parentId: sessionId,
-          });
+          newSessions.push({ id: child.id, label: child.label, parentId: sessionId });
+          onToolCall?.({ label: child.label, id: child.id });
           return { id: tc.id, content: JSON.stringify({ success: true, sessionId: child.id, label: child.label }) };
         } catch (err) {
           return { id: tc.id, content: JSON.stringify({ success: false, error: (err as Error).message }) };
@@ -239,17 +236,92 @@ parentId 会自动填充，你只需提供 label 和可选的 scope。
       for (const tr of toolResults) {
         messages.push({ role: 'tool' as const, tool_call_id: tr.id, content: tr.content });
       }
-
-      // 最后一轮如果还在循环，下一轮会再调 LLM 获取文本回复
     }
 
-    // 如果循环结束还没有 finalReply（极端情况：3 轮都是 tool call），强制再调一次不带 tools
+    return { newSessions, hasTextReply: false };
+  }
+
+  /** 发消息 + 获取 AI 回复（非流式，保留作为 fallback） */
+  async chat(sessionId: string, userText: string): Promise<ChatResult> {
+    const messages = await this.buildMessages(sessionId, userText);
+
+    const newSessions: Array<{ id: string; label: string; parentId: string }> = [];
+    let finalReply = '';
+    const MAX_TOOL_ROUNDS = 3;
+
+    for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+      const response = await chatCompletionWithTools(messages, TOOLS);
+
+      if (!response.tool_calls?.length) {
+        finalReply = response.content ?? '';
+        break;
+      }
+
+      messages.push(response);
+
+      const toolResults = await Promise.all(response.tool_calls.map(async (tc) => {
+        try {
+          const args = JSON.parse(tc.function.arguments);
+          const child = await this.lifecycle.prepareChildSpawn({
+            parentId: sessionId,
+            label: args.label,
+            scope: args.scope,
+          });
+          newSessions.push({ id: child.id, label: child.label, parentId: sessionId });
+          return { id: tc.id, content: JSON.stringify({ success: true, sessionId: child.id, label: child.label }) };
+        } catch (err) {
+          return { id: tc.id, content: JSON.stringify({ success: false, error: (err as Error).message }) };
+        }
+      }));
+
+      for (const tr of toolResults) {
+        messages.push({ role: 'tool' as const, tool_call_id: tr.id, content: tr.content });
+      }
+    }
+
     if (!finalReply) {
       const lastResponse = await chatCompletionWithTools(messages);
       finalReply = lastResponse.content ?? '';
     }
 
-    // 5. afterTurn 处理（fire-and-forget，前端用乐观更新保证消息不丢）
+    const now = new Date().toISOString();
+    const userMsg: TurnRecord = { role: 'user', content: userText, timestamp: now };
+    const assistantMsg: TurnRecord = { role: 'assistant', content: finalReply, timestamp: now };
+    this.lifecycle.afterTurn(sessionId, userMsg, assistantMsg)
+      .then(() => this.lifecycle.flushBubbles())
+      .catch((err) => console.error('[Stello afterTurn]', err));
+
+    const result: ChatResult = { reply: finalReply };
+    if (newSessions.length > 0) {
+      result.newSessions = newSessions;
+    }
+    return result;
+  }
+
+  /** 流式发消息：tool call 非流式处理，最终回复流式输出 */
+  async chatStream(
+    sessionId: string,
+    userText: string,
+    onToken: (token: string) => void,
+    onToolCall?: (info: { label: string; id: string }) => void,
+  ): Promise<ChatResult> {
+    const messages = await this.buildMessages(sessionId, userText);
+
+    // 1. Tool call 循环（非流式）
+    const { newSessions } = await this.processToolCalls(sessionId, messages, onToolCall);
+
+    // 2. 流式输出最终回复
+    let finalReply = '';
+    const stream = await chatCompletionStream(messages);
+    for await (const chunk of stream) {
+      const delta = chunk.choices[0]?.delta?.content ?? '';
+      if (delta) {
+        finalReply += delta;
+        onToken(delta);
+      }
+    }
+
+    // 3. afterTurn（fire-and-forget）
     const now = new Date().toISOString();
     const userMsg: TurnRecord = { role: 'user', content: userText, timestamp: now };
     const assistantMsg: TurnRecord = { role: 'assistant', content: finalReply, timestamp: now };

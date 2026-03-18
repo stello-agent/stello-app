@@ -5,13 +5,27 @@ import type {
   ChatCompletionTool,
   ChatCompletionMessage,
 } from 'openai/resources/chat/completions';
+import type { Stream } from 'openai/streaming';
+import type { ChatCompletionChunk } from 'openai/resources/chat/completions';
+
+// 灵活适配：优先读 LLM_API_KEY，兼容 OPENAI_API_KEY 和 RIGHT_CODES_API_KEY
+const apiKey = process.env.LLM_API_KEY
+  || process.env.OPENAI_API_KEY
+  || process.env.RIGHT_CODES_API_KEY;
+
+if (!apiKey) {
+  console.error(
+    '[LLM] 未找到 API Key！请在 .env 中设置 LLM_API_KEY（推荐）、OPENAI_API_KEY 或 RIGHT_CODES_API_KEY',
+  );
+  process.exit(1);
+}
 
 const client = new OpenAI({
-  apiKey: process.env.RIGHT_CODES_API_KEY,
-  baseURL: process.env.LLM_BASE_URL || 'https://www.right.codes/codex/v1',
+  apiKey,
+  baseURL: process.env.LLM_BASE_URL || 'https://api.openai.com/v1',
 });
 
-const model = process.env.LLM_MODEL || 'gpt-5.4-high';
+const model = process.env.LLM_MODEL || 'gpt-4o';
 
 /** Stello 框架内部用：单轮 prompt → string */
 export async function callLLM(prompt: string): Promise<string> {
@@ -48,4 +62,15 @@ export async function chatCompletionWithTools(
     ...(tools?.length ? { tools } : {}),
   });
   return res.choices[0]!.message;
+}
+
+/** 流式对话：返回 token stream（不支持 tool calling） */
+export async function chatCompletionStream(
+  messages: ChatCompletionMessageParam[],
+): Promise<Stream<ChatCompletionChunk>> {
+  return client.chat.completions.create({
+    model,
+    messages,
+    stream: true,
+  });
 }
