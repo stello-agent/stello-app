@@ -14,6 +14,8 @@
 | 2 | `@stello-ai/visualizer` | 0.1.1 | P1 | 应用层修复 | 侧边栏白底白字不可见 |
 | 3 | `@stello-ai/core` | 0.1.1 | P2 | 应用层修复 | toVisualizerFormat 缺少 index 字段 |
 | 4 | `@stello-ai/visualizer` | 0.1.1 | P1 | 已 patch | ChatPanel/FilePanel 输入框被裁切 |
+| 5 | `@stello-ai/core` | 0.1.1 | P1 | 应用层绕过 | SplitGuard 冷却导致同一轮无法创建多个子 Session |
+| 6 | `@stello-ai/visualizer` | 0.1.1 | P1 | 已 patch | Tooltip 与 Canvas label 文字重叠 |
 
 ---
 
@@ -254,6 +256,90 @@ Sidebar (flex column, height: 100vh)
 在 `packages/visualizer/src/components/ChatPanel.tsx` 和 `FilePanel.tsx` 中：
 1. 将根 div 的 `height: "100%"` 改为 `flex: 1; minHeight: 0`
 2. 验证侧边栏在不同窗口尺寸下输入框始终可见
+
+---
+
+## Bug #5：SplitGuard 冷却导致同一轮无法创建多个子 Session
+
+- **包**：`@stello-ai/core@0.1.1`
+- **源文件**：`AgentTools.createSession()` → `SplitGuard.checkCanSplit()`
+- **发现日期**：2026-03-18
+- **严重度**：P1（AI 要求一次创建多个分支时只有第一个成功）
+- **影响范围**：所有通过 `AgentTools.executeTool('stello_create_session')` 创建子 Session 的场景
+
+### 现象
+
+AI 在同一轮对话中调用两次 `stello_create_session`（如同时创建"商务度假玩法"和"风土人情玩法"），第一个成功，第二个被 SplitGuard 拒绝。但 AI 的最终回复可能仍然声称"已创建两个分支"，因为它在发出 tool call 时并不知道第二个会失败。
+
+### 根因分析
+
+`AgentTools.createSession()` 内部流程：
+1. `splitGuard.checkCanSplit(parentId)` — 检查冷却
+2. 执行 `lifecycle.prepareChildSpawn()`
+3. `splitGuard.recordSplit(parentId, turnCount)` — 记录分裂，开始冷却
+
+默认 `cooldownTurns=5`，第一次 `recordSplit` 后，同一轮内第二次 `checkCanSplit` 就会返回 `canSplit: false`。
+
+### 应用层临时修复
+
+在 `server/stello.ts` 的 `chat()` 方法中，不走 `executeTool()`（会过 SplitGuard），而是直接调 `lifecycle.prepareChildSpawn()` 创建子 Session：
+
+```typescript
+const child = await this.lifecycle.prepareChildSpawn({
+  parentId: sessionId,
+  label: args.label,
+  scope: args.scope,
+});
+```
+
+### 建议的主仓库修复
+
+1. `SplitGuard` 应区分"同一轮批量创建"和"跨轮创建"，同一轮内的多次创建不应触发冷却
+2. 或者提供 `executeTool` 的 `skipGuard` 选项
+3. 或者让 `AgentTools` 支持批量创建 `stello_create_sessions`（复数）
+
+---
+
+## Bug #6：Tooltip 与 Canvas label 文字重叠
+
+- **包**：`@stello-ai/visualizer@0.1.1`
+- **源文件**：`packages/visualizer/src/components/Tooltip.tsx`、`canvas-renderer.ts`
+- **发现日期**：2026-03-18
+- **严重度**：P1（视觉严重干扰，label 重复显示）
+- **Patch 文件**：`patches/@stello-ai__visualizer@0.1.1.patch`（与之前 Bug 合并）
+
+### 现象
+
+节点下方 Canvas 绘制了 label 文字，鼠标 hover 节点时 Tooltip 组件也显示相同的 label，两者视觉上重叠，看起来像文字出现了两遍。
+
+### 根因分析
+
+两个独立系统同时渲染 label：
+1. **Canvas 渲染器**（`canvas-renderer.ts` 第 212 行）：`ctx.fillText(node.label, ...)` 在 canvas 上直接画 label
+2. **Tooltip 组件**（`Tooltip.tsx`）：hover 时显示 `label` + 可选的 `memoryExcerpt`
+
+当 `showLabels: true`（默认值）时，两者同时出现，造成重叠。
+
+### 修复方案
+
+修改 `Tooltip` 组件，没有 `memoryExcerpt` 时不显示 tooltip（canvas 上已经有 label 了）：
+
+```typescript
+// 修改前
+if (!visible) return null;
+
+// 修改后
+if (!visible || !memoryExcerpt) return null;
+```
+
+### 临时处理方式
+
+与之前 Bug 合并在同一个 pnpm patch 中，修改了 `dist/index.js`（第 419 行）和 `dist/index.cjs`（第 453 行）。
+
+### 建议的主仓库修复
+
+1. `Tooltip` 组件在 `showLabels: true` 时不重复显示 label，只显示 memoryExcerpt
+2. 或者给 Tooltip 添加 `showLabel` prop 控制是否显示标题
 
 ---
 

@@ -34,7 +34,13 @@ export function App() {
         fetchFiles(sessionId),
       ]);
       console.log('[App] messages loaded:', msgs.length, 'files:', Object.keys(files));
-      setMessagesMap((prev) => new Map(prev).set(sessionId, msgs));
+      setMessagesMap((prev) => {
+        const next = new Map(prev);
+        const cached = next.get(sessionId) ?? [];
+        // 取前端缓存和后端数据中较长的（afterTurn 异步写入可能还没完成）
+        next.set(sessionId, msgs.length >= cached.length ? msgs : cached);
+        return next;
+      });
       setFilesMap((prev) => new Map(prev).set(sessionId, files));
     } catch (err) {
       console.error('[App] 加载 session 数据失败:', err);
@@ -59,12 +65,12 @@ export function App() {
       });
 
       // 调 API 获取回复
-      const { reply } = await sendMessage(sessionId, text);
+      const result = await sendMessage(sessionId, text);
 
       // 加入 AI 回复
       const assistantMsg: ChatMessage = {
         role: 'assistant',
-        content: reply,
+        content: result.reply,
         timestamp: new Date().toISOString(),
       };
       setMessagesMap((prev) => {
@@ -74,13 +80,21 @@ export function App() {
         return next;
       });
 
-      // 刷新 sessions（turnCount 可能变了）和文件（memory.md 更新了）
+      // 刷新 sessions（turnCount 可能变了、可能有新 Session）和文件（memory.md 更新了）
       await Promise.all([
         loadSessions(),
         fetchFiles(sessionId).then((files) => {
           setFilesMap((prev) => new Map(prev).set(sessionId, files));
         }),
       ]);
+
+      // 如果 AI 创建了新的子 Session，提前加载它们的文件内容
+      if (result.newSessions?.length) {
+        for (const ns of result.newSessions) {
+          const files = await fetchFiles(ns.id);
+          setFilesMap((prev) => new Map(prev).set(ns.id, files));
+        }
+      }
     } catch (err) {
       console.error('[App] 发送消息失败:', err);
     }
@@ -144,6 +158,8 @@ export function App() {
       onSendMessage={handleSendMessage}
       messages={messagesMap}
       memories={memories}
+      layoutConfig={{ minNodeSize: 10, maxNodeSize: 14 }}
+      renderConfig={{ showLabels: true }}
       sessionFiles={getSessionFiles}
     />
   );

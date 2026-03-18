@@ -35,8 +35,14 @@ export async function fetchFiles(id: string): Promise<SessionFiles> {
   return res.json();
 }
 
-/** 发消息，返回 AI 回复 */
-export async function sendMessage(id: string, text: string): Promise<{ reply: string }> {
+/** sendMessage 返回类型 */
+export interface SendMessageResult {
+  reply: string;
+  newSessions?: Array<{ id: string; label: string; parentId: string }>;
+}
+
+/** 发消息，返回 AI 回复（可能包含新创建的子 Session） */
+export async function sendMessage(id: string, text: string): Promise<SendMessageResult> {
   const res = await fetch(`/api/sessions/${id}/chat`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

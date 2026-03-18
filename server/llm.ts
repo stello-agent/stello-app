@@ -1,5 +1,10 @@
 import 'dotenv/config';
 import OpenAI from 'openai';
+import type {
+  ChatCompletionMessageParam,
+  ChatCompletionTool,
+  ChatCompletionMessage,
+} from 'openai/resources/chat/completions';
 
 const client = new OpenAI({
   apiKey: process.env.RIGHT_CODES_API_KEY,
@@ -30,4 +35,17 @@ export async function chatCompletion(messages: ChatMessage[]): Promise<string> {
     messages,
   });
   return res.choices[0]?.message?.content ?? '';
+}
+
+/** 带 tool calling 的对话：返回完整 message（含 tool_calls） */
+export async function chatCompletionWithTools(
+  messages: ChatCompletionMessageParam[],
+  tools?: ChatCompletionTool[],
+): Promise<ChatCompletionMessage> {
+  const res = await client.chat.completions.create({
+    model,
+    messages,
+    ...(tools?.length ? { tools } : {}),
+  });
+  return res.choices[0]!.message;
 }

@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index aebc41de40183bfc927e53608f79fa913b7d1e27..56a7b1bc0a8c3755bbcd10d79caf565741985c69 100644
+index aebc41de40183bfc927e53608f79fa913b7d1e27..6cdcafac1345a6c242561897a2b801d5e649dcbf 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -350,6 +350,9 @@ var InteractionHandler = class {
@@ -39,6 +39,15 @@ index aebc41de40183bfc927e53608f79fa913b7d1e27..56a7b1bc0a8c3755bbcd10d79caf5657
        this.callbacks.onTransformChange?.(this.getTransform());
        return;
      }
+@@ -438,7 +450,7 @@ var import_react2 = require("react");
+ // src/components/Tooltip.tsx
+ var import_jsx_runtime = require("react/jsx-runtime");
+ var Tooltip = ({ visible, x, y, label, memoryExcerpt }) => {
+-  if (!visible) return null;
++  if (!visible || !memoryExcerpt) return null;
+   return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+     "div",
+     {
 @@ -509,7 +521,7 @@ var ChatPanel = ({
      onSendMessage(sessionId, text);
      setInputValue("");
@@ -58,7 +67,7 @@ index aebc41de40183bfc927e53608f79fa913b7d1e27..56a7b1bc0a8c3755bbcd10d79caf5657
        "div",
        {
 diff --git a/dist/index.js b/dist/index.js
-index 38401d9886d31f7331ed9286370512c4c83462f9..361269ac847404ad58667d22ee087c4c9bccca3d 100644
+index 38401d9886d31f7331ed9286370512c4c83462f9..5e8817dcad57abbf70a753d8ad6e2e540b1e3e36 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -316,6 +316,9 @@ var InteractionHandler = class {
@@ -98,6 +107,15 @@ index 38401d9886d31f7331ed9286370512c4c83462f9..361269ac847404ad58667d22ee087c4c
        this.callbacks.onTransformChange?.(this.getTransform());
        return;
      }
+@@ -404,7 +416,7 @@ import { useRef as useRef2, useEffect as useEffect2, useState as useState2, useC
+ // src/components/Tooltip.tsx
+ import { jsx, jsxs } from "react/jsx-runtime";
+ var Tooltip = ({ visible, x, y, label, memoryExcerpt }) => {
+-  if (!visible) return null;
++  if (!visible || !memoryExcerpt) return null;
+   return /* @__PURE__ */ jsxs(
+     "div",
+     {
 @@ -475,7 +487,7 @@ var ChatPanel = ({
      onSendMessage(sessionId, text);
      setInputValue("");
