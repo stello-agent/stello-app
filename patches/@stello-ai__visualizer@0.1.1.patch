@@ -1,0 +1,82 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index aebc41de40183bfc927e53608f79fa913b7d1e27..e110ddb24b8116b77c4f7046d4090f25112661b1 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -350,6 +350,9 @@ var InteractionHandler = class {
+     const hit = this.hitTest(sx, sy);
+     if (hit) {
+       this.draggedNode = hit;
++      this.dragTotalDist = 0;
++      this._lastClientX = e.clientX;
++      this._lastClientY = e.clientY;
+       const canvasPos = screenToCanvas(sx, sy, this.transform);
+       this.nodeOffsetX = canvasPos.x - hit.x;
+       this.nodeOffsetY = canvasPos.y - hit.y;
+@@ -367,6 +370,11 @@ var InteractionHandler = class {
+   onMouseMove(e) {
+     if (this.draggedNode) {
+       const { sx: sx2, sy: sy2 } = this.getCanvasPoint(e);
++      const dx2 = e.clientX - (this._lastClientX ?? e.clientX);
++      const dy2 = e.clientY - (this._lastClientY ?? e.clientY);
++      this.dragTotalDist += Math.abs(dx2) + Math.abs(dy2);
++      this._lastClientX = e.clientX;
++      this._lastClientY = e.clientY;
+       const canvasPos = screenToCanvas(sx2, sy2, this.transform);
+       this.draggedNode.x = canvasPos.x - this.nodeOffsetX;
+       this.draggedNode.y = canvasPos.y - this.nodeOffsetY;
+@@ -400,9 +408,13 @@ var InteractionHandler = class {
+   onMouseUp(e) {
+     if (this.draggedNode) {
+       const node = this.draggedNode;
+-      this.callbacks.onNodeDragEnd?.(node.id, node.x, node.y);
+       this.draggedNode = null;
+       this.highlightedId = null;
++      if (this.dragTotalDist < CLICK_THRESHOLD) {
++        this.callbacks.onNodeClick?.(node.id);
++      } else {
++        this.callbacks.onNodeDragEnd?.(node.id, node.x, node.y);
++      }
+       this.callbacks.onTransformChange?.(this.getTransform());
+       return;
+     }
+diff --git a/dist/index.js b/dist/index.js
+index 38401d9886d31f7331ed9286370512c4c83462f9..44d190b76bf62595f1718db7d419338be81a6b1e 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -316,6 +316,9 @@ var InteractionHandler = class {
+     const hit = this.hitTest(sx, sy);
+     if (hit) {
+       this.draggedNode = hit;
++      this.dragTotalDist = 0;
++      this._lastClientX = e.clientX;
++      this._lastClientY = e.clientY;
+       const canvasPos = screenToCanvas(sx, sy, this.transform);
+       this.nodeOffsetX = canvasPos.x - hit.x;
+       this.nodeOffsetY = canvasPos.y - hit.y;
+@@ -333,6 +336,11 @@ var InteractionHandler = class {
+   onMouseMove(e) {
+     if (this.draggedNode) {
+       const { sx: sx2, sy: sy2 } = this.getCanvasPoint(e);
++      const dx2 = e.clientX - (this._lastClientX ?? e.clientX);
++      const dy2 = e.clientY - (this._lastClientY ?? e.clientY);
++      this.dragTotalDist += Math.abs(dx2) + Math.abs(dy2);
++      this._lastClientX = e.clientX;
++      this._lastClientY = e.clientY;
+       const canvasPos = screenToCanvas(sx2, sy2, this.transform);
+       this.draggedNode.x = canvasPos.x - this.nodeOffsetX;
+       this.draggedNode.y = canvasPos.y - this.nodeOffsetY;
+@@ -366,9 +374,13 @@ var InteractionHandler = class {
+   onMouseUp(e) {
+     if (this.draggedNode) {
+       const node = this.draggedNode;
+-      this.callbacks.onNodeDragEnd?.(node.id, node.x, node.y);
+       this.draggedNode = null;
+       this.highlightedId = null;
++      if (this.dragTotalDist < CLICK_THRESHOLD) {
++        this.callbacks.onNodeClick?.(node.id);
++      } else {
++        this.callbacks.onNodeDragEnd?.(node.id, node.x, node.y);
++      }
+       this.callbacks.onTransformChange?.(this.getTransform());
+       return;
+     }
